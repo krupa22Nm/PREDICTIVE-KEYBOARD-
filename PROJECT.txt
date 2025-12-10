@@ -1,0 +1,283 @@
+import React, { useState, useRef, useEffect } from 'react';
+
+const PredictiveKeyboard = () => {
+  const [inputText, setInputText] = useState('');
+  const [suggestions, setSuggestions] = useState([]);
+  const [shift, setShift] = useState(false);
+  const [capsLock, setCapsLock] = useState(false);
+  const inputRef = useRef(null);
+
+  // Sample vocabulary for predictions (in a real app, this would be a larger corpus)
+  const vocabulary = [
+    'hello', 'world', 'how', 'are', 'you', 'today', 'good', 'morning', 
+    'afternoon', 'evening', 'night', 'thanks', 'welcome', 'please', 'sorry',
+    'happy', 'sad', 'excited', 'tired', 'busy', 'free', 'meeting', 'work',
+    'home', 'school', 'family', 'friends', 'love', 'like', 'hate', 'want',
+    'need', 'going', 'coming', 'running', 'walking', 'eating', 'drinking',
+    'sleeping', 'coding', 'design', 'create', 'build', 'develop', 'learn',
+    'study', 'read', 'write', 'listen', 'watch', 'play', 'music', 'movie',
+    'game', 'coffee', 'tea', 'water', 'food', 'lunch', 'dinner', 'breakfast'
+  ];
+
+  // Common phrases for better predictions
+  const phrases = [
+    'how are you', 'good morning', 'good afternoon', 'good evening',
+    'thank you', 'you are welcome', 'see you later', 'have a nice day',
+    'what are you doing', 'i love you', 'i miss you', 'how was your day',
+    'let me know', 'nice to meet you', 'i am fine', 'i am good'
+  ];
+
+  // Generate suggestions based on current input
+  const generateSuggestions = (text) => {
+    const words = text.trim().split(/\s+/).filter(word => word.length > 0);
+    const lastWord = words.length > 0 ? words[words.length - 1].toLowerCase() : '';
+    
+    let candidates = [];
+    
+    // If we have a partial word, suggest completions
+    if (lastWord) {
+      // Word completions
+      const wordMatches = vocabulary
+        .filter(word => word.toLowerCase().startsWith(lastWord) && word.toLowerCase() !== lastWord)
+        .map(word => ({ text: word, score: 100 + (10 - word.length) }));
+      
+      // Phrase completions (if we have previous context)
+      if (words.length >= 1) {
+        const phraseStart = words.slice(-1).join(' ').toLowerCase();
+        const phraseMatches = phrases
+          .filter(phrase => phrase.toLowerCase().startsWith(phraseStart) && phrase.toLowerCase() !== phraseStart)
+          .map(phrase => ({ 
+            text: phrase.split(' ').slice(words.length - 1).join(' '), 
+            score: 200,
+            isPhrase: true 
+          }));
+        
+        candidates = [...wordMatches, ...phraseMatches];
+      } else {
+        candidates = wordMatches;
+      }
+    } else {
+      // No partial word, suggest common starters
+      candidates = [
+        { text: 'hello', score: 80 },
+        { text: 'how are you', score: 90, isPhrase: true },
+        { text: 'good morning', score: 85, isPhrase: true },
+        { text: 'thank you', score: 75, isPhrase: true },
+        { text: 'i love you', score: 70, isPhrase: true }
+      ];
+    }
+    
+    // Sort by score and take top 5
+    return candidates
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 5)
+      .map(item => item.text);
+  };
+
+  // Update suggestions when input changes
+  useEffect(() => {
+    const newSuggestions = generateSuggestions(inputText);
+    setSuggestions(newSuggestions);
+  }, [inputText]);
+
+  // Handle suggestion click
+  const handleSuggestionClick = (suggestion) => {
+    const words = inputText.trim().split(/\s+/).filter(word => word.length > 0);
+    
+    if (words.length > 0 && inputText.endsWith(' ')) {
+      // Append to existing text
+      setInputText(prev => prev + suggestion + ' ');
+    } else if (words.length > 0) {
+      // Replace last word
+      const lastSpaceIndex = inputText.lastIndexOf(' ');
+      const newText = lastSpaceIndex === -1 
+        ? suggestion + ' '
+        : inputText.substring(0, lastSpaceIndex + 1) + suggestion + ' ';
+      setInputText(newText);
+    } else {
+      // First word
+      setInputText(suggestion + ' ');
+    }
+  };
+
+  // Handle keyboard key press
+  const handleKeyPress = (key) => {
+    if (key === 'backspace') {
+      setInputText(prev => prev.slice(0, -1));
+      return;
+    }
+    
+    if (key === 'space') {
+      setInputText(prev => prev + ' ');
+      return;
+    }
+    
+    if (key === 'shift') {
+      setShift(!shift);
+      return;
+    }
+    
+    if (key === 'capslock') {
+      setCapsLock(!capsLock);
+      setShift(false);
+      return;
+    }
+    
+    if (key === 'enter') {
+      setInputText(prev => prev + '\n');
+      return;
+    }
+    
+    // Handle letter keys
+    let char = key;
+    if (shift || capsLock) {
+      char = char.toUpperCase();
+    } else {
+      char = char.toLowerCase();
+    }
+    
+    setInputText(prev => prev + char);
+    
+    // Reset shift after typing a letter
+    if (shift && key.length === 1) {
+      setShift(false);
+    }
+  };
+
+  // Keyboard layout configuration
+  const keyboardRows = [
+    ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
+    ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
+    ['shift', 'z', 'x', 'c', 'v', 'b', 'n', 'm', 'backspace'],
+    ['capslock', 'symbols', 'space', 'enter']
+  ];
+
+  // Symbols layout (for symbols mode)
+  const symbolsRows = [
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
+    ['@', '#', '$', '%', '&', '*', '(', ')', '-', '_'],
+    ['+', '=', '[', ']', '{', '}', ';', ':', '"', "'"],
+    ['capslock', 'abc', ',', '.', '?', '!', 'backspace']
+  ];
+
+  const [symbolsMode, setSymbolsMode] = useState(false);
+  const currentKeyboard = symbolsMode ? symbolsRows : keyboardRows;
+
+  // Get display character for keys
+  const getDisplayChar = (key) => {
+    if (key === 'shift') return shift ? '⇧' : '⇧';
+    if (key === 'capslock') return capsLock ? '⇪' : '⇪';
+    if (key === 'backspace') return '⌫';
+    if (key === 'space') return 'Space';
+    if (key === 'enter') return '↵';
+    if (key === 'symbols') return '123';
+    if (key === 'abc') return 'ABC';
+    if (shift || capsLock) {
+      return key.toUpperCase();
+    }
+    return key;
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex flex-col items-center justify-center p-4">
+      <div className="w-full max-w-md bg-white rounded-2xl shadow-xl overflow-hidden">
+        {/* Header */}
+        <div className="bg-gradient-to-r from-blue-600 to-indigo-700 p-4 text-white">
+          <h1 className="text-2xl font-bold text-center">Predictive Keyboard</h1>
+          <p className="text-center text-blue-100 text-sm mt-1">
+            Type to see smart word predictions
+          </p>
+        </div>
+
+        {/* Input Area */}
+        <div className="p-4 bg-gray-50">
+          <div className="relative">
+            <textarea
+              ref={inputRef}
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value)}
+              placeholder="Start typing to see predictions..."
+              className="w-full h-32 p-4 text-lg border-2 border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
+              autoFocus
+            />
+            <div className="absolute bottom-3 right-3 text-gray-400 text-sm">
+              {inputText.length} chars
+            </div>
+          </div>
+
+          {/* Suggestions Bar */}
+          <div className="mt-4 flex flex-wrap gap-2">
+            {suggestions.map((suggestion, index) => (
+              <button
+                key={index}
+                onClick={() => handleSuggestionClick(suggestion)}
+                className="px-4 py-2 bg-blue-100 hover:bg-blue-200 text-blue-700 rounded-full text-sm font-medium transition-all duration-200 transform hover:scale-105 shadow-sm border border-blue-200"
+              >
+                {suggestion}
+              </button>
+            ))}
+            {suggestions.length === 0 && (
+              <span className="text-gray-400 text-sm italic">Start typing to see suggestions...</span>
+            )}
+          </div>
+        </div>
+
+        {/* Keyboard */}
+        <div className="bg-gray-800 p-4">
+          {currentKeyboard.map((row, rowIndex) => (
+            <div key={rowIndex} className="flex justify-center mb-2">
+              {row.map((key, keyIndex) => (
+                <button
+                  key={keyIndex}
+                  onClick={() => {
+                    if (key === 'symbols') {
+                      setSymbolsMode(true);
+                    } else if (key === 'abc') {
+                      setSymbolsMode(false);
+                    } else {
+                      handleKeyPress(key);
+                    }
+                  }}
+                  className={`
+                    m-0.5 w-12 h-14 md:w-14 md:h-16 rounded-lg flex items-center justify-center
+                    text-white text-lg font-medium transition-all duration-200
+                    ${
+                      key === 'space' 
+                        ? 'w-32 md:w-48 bg-gray-700 hover:bg-gray-600' 
+                        : key === 'shift' || key === 'capslock'
+                        ? `${(shift && key === 'shift') || (capsLock && key === 'capslock') ? 'bg-blue-600' : 'bg-gray-700'} hover:bg-gray-600`
+                        : key === 'backspace'
+                        ? 'bg-red-600 hover:bg-red-500'
+                        : key === 'enter'
+                        ? 'bg-green-600 hover:bg-green-500'
+                        : key === 'symbols' || key === 'abc'
+                        ? 'bg-purple-600 hover:bg-purple-500'
+                        : 'bg-gray-700 hover:bg-gray-600 active:bg-gray-500'
+                    }
+                    ${
+                      key === 'backspace' || key === 'enter' || key === 'shift' || key === 'capslock'
+                        ? 'md:w-16'
+                        : ''
+                    }
+                    shadow-lg hover:shadow-xl active:scale-95
+                  `}
+                >
+                  {getDisplayChar(key)}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+
+        {/* Instructions */}
+        <div className="p-4 bg-gray-50 text-center text-gray-600 text-sm">
+          <p>• Click suggestions to insert them</p>
+          <p>• Use the virtual keyboard or your physical keyboard</p>
+          <p className="mt-1 text-xs text-gray-400">Built with React & Tailwind CSS</p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default PredictiveKeyboard;
